@@ -1,0 +1,108 @@
+name: Deploy
+
+# Ships application code. Infrastructure changes are applied with Terraform, separately.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  backend:
+    needs: ci
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      IMAGE: ${{ vars.ECR_REPOSITORY }}:${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push image
+        run: |
+          # Tags are immutable, so a re-run reuses the image already pushed
+          if ! aws ecr describe-images --repository-name "${ECR_REPOSITORY#*/}" --image-ids imageTag="$GITHUB_SHA" >/dev/null 2>&1; then
+            docker build -t "$IMAGE" backend
+            docker push "$IMAGE"
+          fi
+        env:
+          ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY }}
+
+      - name: Fetch current task definitions
+        run: |
+          for service in api bot; do
+            aws ecs describe-task-definition --task-definition "${{ vars.PROJECT_NAME }}-$service" \
+              --query taskDefinition > "$RUNNER_TEMP/$service.json"
+          done
+
+      - id: api
+        uses: aws-actions/amazon-ecs-render-task-definition@v1
+        with:
+          task-definition: ${{ runner.temp }}/api.json
+          container-name: api
+          image: ${{ env.IMAGE }}
+      - id: bot
+        uses: aws-actions/amazon-ecs-render-task-definition@v1
+        with:
+          task-definition: ${{ runner.temp }}/bot.json
+          container-name: bot
+          image: ${{ env.IMAGE }}
+
+      - uses: aws-actions/amazon-ecs-deploy-task-definition@v2
+        with:
+          task-definition: ${{ steps.api.outputs.task-definition }}
+          cluster: ${{ vars.PROJECT_NAME }}
+          service: api
+          wait-for-service-stability: true
+      - uses: aws-actions/amazon-ecs-deploy-task-definition@v2
+        with:
+          task-definition: ${{ steps.bot.outputs.task-definition }}
+          cluster: ${{ vars.PROJECT_NAME }}
+          service: bot
+          wait-for-service-stability: true
+
+  frontend:
+    needs: backend
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci && npm run build
+        working-directory: frontend
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Publish to S3 and refresh CloudFront
+        run: |
+          # Hashed assets are cached for a year, index.html is always revalidated
+          aws s3 sync frontend/dist/assets "s3://${{ vars.WEB_BUCKET }}/assets" \
+            --cache-control "public,max-age=31536000,immutable"
+          aws s3 cp frontend/dist/index.html "s3://${{ vars.WEB_BUCKET }}/index.html" \
+            --cache-control "no-cache"
+          aws cloudfront create-invalidation --distribution-id "${{ vars.DISTRIBUTION_ID }}" --paths "/index.html" "/"

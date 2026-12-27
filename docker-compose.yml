@@ -1,0 +1,49 @@
+x-backend: &backend
+  build: ./backend
+  env_file: .env
+  environment: &env
+    DYNAMODB_ENDPOINT: http://dynamodb:8000
+    EVENTS_TABLE: join-events
+    GUILDS_TABLE: guilds
+    AWS_REGION: us-east-1
+    AWS_ACCESS_KEY_ID: local
+    AWS_SECRET_ACCESS_KEY: local
+
+services:
+  dynamodb:
+    image: amazon/dynamodb-local:latest
+    command: -jar DynamoDBLocal.jar -sharedDb -inMemory
+
+  init:
+    <<: *backend
+    command: python -m app.create_tables
+    depends_on: [dynamodb]
+
+  api:
+    <<: *backend
+    ports: ["8000:8000"]
+    depends_on:
+      init:
+        condition: service_completed_successfully
+
+  bot:
+    <<: *backend
+    command: python -m app.bot.main
+    depends_on:
+      init:
+        condition: service_completed_successfully
+
+  web:
+    image: node:24-alpine
+    working_dir: /app
+    command: sh -c "npm ci && npm run dev -- --host"
+    environment:
+      API_PROXY: http://api:8000
+    ports: ["5173:5173"]
+    volumes:
+      - ./frontend:/app
+      - web_modules:/app/node_modules
+    depends_on: [api]
+
+volumes:
+  web_modules:

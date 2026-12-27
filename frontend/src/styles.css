@@ -1,0 +1,91 @@
+:root {
+  --bg: #1e1f22;
+  --panel: #2b2d31;
+  --text: #f2f3f5;
+  --muted: #a3a6ad;
+  --accent: #5865f2;
+  --low: #3ba55d;
+  --medium: #e0a526;
+  --high: #ed4245;
+  color-scheme: dark;
+  font-family: system-ui, sans-serif;
+}
+
+body { margin: 0; background: var(--bg); color: var(--text); }
+main { max-width: 960px; margin: 0 auto; padding: 16px; }
+h1 { font-size: 1.4rem; }
+h2 { text-transform: capitalize; margin-top: 0; }
+a { color: #8ea1ff; }
+p { margin: 4px 0; }
+
+.center { text-align: center; padding-top: 15vh; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.end { justify-content: flex-end; }
+.spacer { flex: 1; }
+.toolbar { margin-bottom: 12px; }
+.muted { color: var(--muted); font-size: 0.85rem; }
+.error { color: var(--high); }
+
+button, select, input, .button {
+  font: inherit;
+  color: var(--text);
+  background: #404249;
+  border: 0;
+  border-radius: 6px;
+  padding: 7px 12px;
+}
+button { cursor: pointer; text-transform: capitalize; }
+button:disabled { opacity: 0.6; cursor: default; }
+.button { display: inline-block; text-decoration: none; margin-top: 16px; }
+.primary { background: var(--accent); color: white; }
+.danger { background: var(--high); }
+
+.events { list-style: none; padding: 0; }
+.card {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  background: var(--panel);
+  border-left: 4px solid var(--low);
+  border-radius: 8px;
+  padding: 12px;
+  margin-bottom: 8px;
+}
+.card.risk-medium { border-left-color: var(--medium); }
+.card.risk-high { border-left-color: var(--high); }
+.card img { border-radius: 50%; }
+.details { flex: 1; min-width: 240px; }
+.reasons { margin: 4px 0; padding-left: 18px; font-size: 0.85rem; }
+.history { font-size: 0.85rem; color: var(--medium); }
+
+.badge { font-size: 0.75rem; border-radius: 10px; padding: 2px 8px; background: #404249; }
+.badge.low { background: var(--low); color: #04210e; }
+.badge.medium { background: var(--medium); color: #2b1d00; }
+.badge.high { background: var(--high); }
+
+.status { font-size: 0.8rem; text-transform: uppercase; color: var(--medium); }
+.status.live { color: var(--low); }
+
+dialog {
+  background: var(--panel);
+  color: var(--text);
+  border: 0;
+  border-radius: 10px;
+  width: min(420px, 90vw);
+}
+dialog::backdrop { background: rgb(0 0 0 / 0.6); }
+dialog label { display: grid; gap: 4px; margin: 12px 0; font-size: 0.9rem; }
+
+.toast {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  background: var(--panel);
+  border-left: 4px solid var(--low);
+  border-radius: 8px;
+  padding: 12px 16px;
+  box-shadow: 0 4px 20px rgb(0 0 0 / 0.5);
+}
+.toast.medium { border-left-color: var(--medium); }
+.toast.high { border-left-color: var(--high); }

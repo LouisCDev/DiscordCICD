@@ -1,0 +1,4 @@
+bucket       = "join-watch-tfstate-<account id>" # output of infra/bootstrap
+key          = "join-watch/terraform.tfstate"
+region       = "us-east-1"
+use_lockfile = true
