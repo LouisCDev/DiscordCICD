@@ -47,3 +47,9 @@ variable "alarm_email" {
   type        = string
   default     = ""
 }
+
+variable "create_bpa_exclusions" {
+  description = "Set to true if VPC Block Public Access is on. Exempts this project's subnets only."
+  type        = bool
+  default     = false
+}

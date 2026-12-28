@@ -32,7 +32,11 @@ resource "aws_cloudfront_vpc_origin" "api" {
     }
   }
 
-  depends_on = [aws_internet_gateway.main, aws_lb_listener.api]
+  depends_on = [
+    aws_internet_gateway.main,
+    aws_lb_listener.api,
+    aws_vpc_block_public_access_exclusion.alb,
+  ]
 }
 
 data "aws_cloudfront_cache_policy" "optimized" {

@@ -101,3 +101,19 @@ resource "aws_vpc_security_group_egress_rule" "tasks_out" {
   cidr_ipv4         = "0.0.0.0/0"
   ip_protocol       = "-1"
 }
+
+# Only for accounts with VPC Block Public Access turned on. The account setting stays as it is.
+
+# Tasks may open connections out (Discord, ECR, AWS APIs). Inbound from the internet stays blocked.
+resource "aws_vpc_block_public_access_exclusion" "tasks" {
+  count                           = var.create_bpa_exclusions ? 2 : 0
+  subnet_id                       = aws_subnet.public[count.index].id
+  internet_gateway_exclusion_mode = "allow-egress"
+}
+
+# CloudFront VPC origins need this on the load balancer subnets. They have no internet route.
+resource "aws_vpc_block_public_access_exclusion" "alb" {
+  count                           = var.create_bpa_exclusions ? 2 : 0
+  subnet_id                       = aws_subnet.private[count.index].id
+  internet_gateway_exclusion_mode = "allow-bidirectional"
+}

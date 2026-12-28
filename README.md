@@ -39,6 +39,9 @@ terraform init -backend-config="backend.hcl"
 terraform apply
 ```
 
+If your account has VPC Block Public Access turned on, set `create_bpa_exclusions = true`. It exempts
+only this project's subnets.
+
 Until the first deploy, the ECS services have no image to run. That is expected.
 
 ## 3. Add the secrets and redirect URL

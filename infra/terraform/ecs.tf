@@ -114,7 +114,11 @@ resource "aws_ecs_service" "api" {
     ignore_changes = [task_definition] # managed by the deploy workflow
   }
 
-  depends_on = [aws_lb_listener.api, aws_route_table_association.public]
+  depends_on = [
+    aws_lb_listener.api,
+    aws_route_table_association.public,
+    aws_vpc_block_public_access_exclusion.tasks,
+  ]
 }
 
 resource "aws_ecs_service" "bot" {
@@ -143,5 +147,8 @@ resource "aws_ecs_service" "bot" {
     ignore_changes = [task_definition]
   }
 
-  depends_on = [aws_route_table_association.public]
+  depends_on = [
+    aws_route_table_association.public,
+    aws_vpc_block_public_access_exclusion.tasks,
+  ]
 }
