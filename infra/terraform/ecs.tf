@@ -94,9 +94,9 @@ resource "aws_ecs_service" "api" {
   health_check_grace_period_seconds = 30
 
   network_configuration {
-    subnets          = aws_subnet.public[*].id
+    subnets          = local.task_subnets
     security_groups  = [aws_security_group.api.id]
-    assign_public_ip = true
+    assign_public_ip = !local.use_nat
   }
 
   load_balancer {
@@ -118,6 +118,7 @@ resource "aws_ecs_service" "api" {
     aws_lb_listener.api,
     aws_route_table_association.public,
     aws_vpc_block_public_access_exclusion.tasks,
+    aws_route_table_association.app,
   ]
 }
 
@@ -133,9 +134,9 @@ resource "aws_ecs_service" "bot" {
   deployment_maximum_percent         = 100
 
   network_configuration {
-    subnets          = aws_subnet.public[*].id
+    subnets          = local.task_subnets
     security_groups  = [aws_security_group.bot.id]
-    assign_public_ip = true
+    assign_public_ip = !local.use_nat
   }
 
   deployment_circuit_breaker {
@@ -150,5 +151,6 @@ resource "aws_ecs_service" "bot" {
   depends_on = [
     aws_route_table_association.public,
     aws_vpc_block_public_access_exclusion.tasks,
+    aws_route_table_association.app,
   ]
 }

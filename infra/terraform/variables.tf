@@ -31,7 +31,7 @@ variable "retention_days" {
 }
 
 variable "github_repository" {
-  description = "owner/repo allowed to deploy through GitHub Actions. Empty disables it."
+  description = "Repo allowed to deploy, as it appears in GitHub's OIDC subject: owner/repo, or owner@id/repo@id on newer repositories. Empty disables it."
   type        = string
   default     = ""
 }
@@ -52,4 +52,19 @@ variable "create_bpa_exclusions" {
   description = "Set to true if VPC Block Public Access is on. Exempts this project's subnets only."
   type        = bool
   default     = false
+}
+variable "task_network" {
+  description = <<-EOT
+    How the bot and API reach the internet:
+    "public"               public IPs (the default, for accounts without Block Public Access)
+    "public-bidirectional" public IPs, task subnets fully exempt from Block Public Access
+    "nat"                  private subnets behind a NAT gateway (extra monthly cost)
+  EOT
+  type        = string
+  default     = "public"
+
+  validation {
+    condition     = contains(["public", "public-bidirectional", "nat"], var.task_network)
+    error_message = "task_network must be public, public-bidirectional or nat."
+  }
 }

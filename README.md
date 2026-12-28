@@ -40,7 +40,8 @@ terraform apply
 ```
 
 If your account has VPC Block Public Access turned on, set `create_bpa_exclusions = true`. It exempts
-only this project's subnets.
+only this project's subnets. If it is in ingress-only mode, also set `task_network` to
+`nat` (adds a NAT gateway) or `public-bidirectional` (free, but the task subnets are then exempt).
 
 Until the first deploy, the ECS services have no image to run. That is expected.
 
