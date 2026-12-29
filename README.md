@@ -1,98 +1,78 @@
 # Join Watch
 
-A Discord bot that risk-scores every new member, and a React panel that shows them live with
-kick, ban and timeout buttons. Runs on AWS (ECS Fargate), defined in Terraform.
+**Real-time new-member screening for Discord, running on AWS.**
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design, security model and costs.
+A bot scores every person who joins a server, and a React panel shows them live, so moderators can
+spot suspicious accounts and raids and act in one click.
+
+**[Try the simulation](https://louiscdev.github.io/DiscordCICD/demo/)** (invented data, nothing to
+sign in to) · [Architecture](docs/ARCHITECTURE.md) · [Setup guide](docs/SETUP.md)
+
+![Join Watch panel during a simulated raid](docs/images/panel-raid.png)
+
+## The problem
+
+Raid and scam accounts tend to look alike: hours old, no avatar, names like "Free Nitro", and many
+arriving at once. Discord shows a moderator a join message, but not those signals side by side.
+
+## What it does
+
+- **Scores each join** from 0 to 100 and explains why, using account age, avatar, name patterns,
+  Discord's spammer flag and join bursts.
+- **Streams joins to the panel** within a few seconds using server-sent events.
+- **Lets moderators kick, ban or time out** from the panel. Nothing is actioned automatically.
+- **Signs in with Discord**, and only shows servers you have permission to manage.
+
+## Architecture
+
+![AWS architecture](docs/images/architecture.png)
+
+| Layer | Technology |
+| --- | --- |
+| Frontend | React, Vite, served from S3 through CloudFront |
+| Backend | Python: FastAPI and discord.py, one container image |
+| Compute | ECS Fargate (separate `api` and `bot` services), images in ECR |
+| Data | DynamoDB with automatic expiry |
+| Network | VPC, internal ALB behind a CloudFront VPC origin, NAT gateway |
+| Infrastructure | Terraform with remote state in S3 |
+| CI/CD | GitHub Actions, signing in to AWS with OIDC |
+| Security and operations | IAM, Secrets Manager, CloudWatch, SNS |
+
+## Engineering decisions
+
+- **No stored AWS keys.** GitHub Actions receives short-lived credentials through OIDC, limited to
+  one repository and environment.
+- **Nothing exposed that does not need to be.** The load balancer is internal, the tasks have no
+  public IPs, and secrets never enter Terraform state.
+- **Moderation cannot be used to escalate.** Discord only sees the bot's token, so the API itself
+  re-checks the moderator's permissions and role rank before every action.
+- **Separate bot and API.** They share only the database, so either can be redeployed alone.
+- **Built for bursts.** The live stream reads every page of results, so a raid does not stall it.
+
+## Problems solved during deployment
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| CloudFront VPC origin failed to create | The AWS account had VPC Block Public Access turned on | Added scoped, opt-in subnet exclusions in Terraform |
+| Tasks still could not reach Secrets Manager | Outbound-only exclusions do nothing when the block mode is ingress-only | Moved the tasks to private subnets behind a NAT gateway, keeping the guardrail on |
+| GitHub Actions could not assume the AWS role | The repository's OIDC subject included numeric owner and repo IDs | Found the real value in CloudTrail and matched it in the trust policy |
+| ECS "invalid identifier" during deploy | A trailing line break in a GitHub variable | Re-entered the value |
+
+## Trade-offs and next steps
+
+- One bot task and one NAT gateway keep the cost near $75 a month, but neither is highly available.
+- Joins that happen while the bot restarts are not recorded.
+- Possible additions: a custom domain, a NAT gateway per zone, alerts into a Discord channel and
+  tunable risk rules per server.
+
+## Repository
 
 ```
-backend/            Python: bot (app/bot), API (app/api), shared code, tests, Dockerfile
-frontend/           React + Vite panel
-infra/bootstrap/    Terraform: state bucket (run once)
-infra/terraform/    Terraform: network, ECS, ECR, ALB, CloudFront, S3, DynamoDB, IAM, alarms
-.github/workflows/  CI, and deploy on push to main
-scripts/            set-secrets.ps1
+backend/    Bot, API and tests
+frontend/   React panel, and demo/ for the simulation
+infra/      Terraform
+.github/    CI and deploy workflows
+docs/       Architecture, setup guide, diagram and simulation
 ```
 
-## 1. Create the Discord application
-
-In the [developer portal](https://discord.com/developers/applications):
-
-1. Create an application and copy the **Application ID**.
-2. **Bot**: copy the token and turn on **Server Members Intent**. Without it the bot will not start.
-3. **OAuth2**: copy the client secret. The redirect URL is added in step 3.
-
-## 2. Create the infrastructure
-
-Needs Terraform 1.10+ and AWS CLI credentials with rights to create these resources.
-**This creates billable resources (about $45 a month).**
-
-```powershell
-cd infra/bootstrap
-terraform init
-terraform apply                                   # prints state_bucket
-
-cd ../terraform
-Copy-Item backend.hcl.example backend.hcl         # put the bucket name in
-Copy-Item terraform.tfvars.example terraform.tfvars   # client ID, github_repository
-terraform init -backend-config="backend.hcl"
-terraform apply
-```
-
-If your account has VPC Block Public Access turned on, set `create_bpa_exclusions = true`. It exempts
-only this project's subnets. If it is in ingress-only mode, also set `task_network` to
-`nat` (adds a NAT gateway) or `public-bidirectional` (free, but the task subnets are then exempt).
-
-Until the first deploy, the ECS services have no image to run. That is expected.
-
-## 3. Add the secrets and redirect URL
-
-```powershell
-./scripts/set-secrets.ps1
-```
-
-Then add the `discord_redirect_url` Terraform output under **OAuth2 > Redirects** in Discord.
-
-## 4. Deploy the code
-
-1. Push this repository to GitHub.
-2. Under **Settings > Environments**, create `production` and limit it to the `main` branch.
-3. Under **Settings > Secrets and variables > Actions > Variables**, create one repository
-   variable for each entry in the `github_variables` Terraform output.
-4. Run the **Deploy** workflow (or push to `main`).
-
-## 5. Use it
-
-Open the `panel_url` output, sign in with Discord, and use **Add bot to a server**. Then sign out
-and in once. In the server, drag the bot's role **above** the roles of members it should be able
-to moderate.
-
-## Day to day
-
-- **Code changes:** push to `main`.
-- **Infrastructure changes:** `terraform apply`. If you changed container settings (environment,
-  CPU, memory), then run the Deploy workflow so ECS picks them up.
-- **Changed secrets:** run `set-secrets.ps1`, then restart both services. This also signs everyone out.
-  `aws ecs update-service --cluster join-watch --service api --force-new-deployment` (and `bot`).
-- **Logs:** CloudWatch, `/ecs/join-watch/api` and `/ecs/join-watch/bot`.
-- **Remove everything:** `terraform destroy` in `infra/terraform`. ECR must be emptied first.
-  The state bucket is protected on purpose.
-
-## Local development
-
-With Docker: copy `.env.example` to `.env`, fill it in, add
-`http://localhost:5173/api/auth/callback` as a redirect in Discord, then `docker compose up`.
-Use a separate Discord application from production, so two bots never share a token.
-
-Tests:
-
-```powershell
-cd backend
-python -m venv .venv
-.venv\Scripts\pip install -r requirements-dev.txt
-.venv\Scripts\python -m pytest
-
-cd ../frontend
-npm ci
-npm test
-```
+*Tools: Claude Code was used as an AI coding assistant.*

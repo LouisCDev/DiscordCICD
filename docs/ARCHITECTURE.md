@@ -1,31 +1,9 @@
 # Architecture
 
-```mermaid
-flowchart LR
-    D[Discord]
-    B([Moderator's browser])
-    subgraph AWS["AWS (us-east-1)"]
-        CF[CloudFront<br/>HTTPS]
-        S3[(S3<br/>React build)]
-        subgraph VPC
-            ALB[Internal ALB<br/>private subnets]
-            API[ECS Fargate: api<br/>FastAPI]
-            BOT[ECS Fargate: bot<br/>discord.py]
-        end
-        DB[(DynamoDB<br/>events, guilds)]
-        SM[Secrets Manager]
-        ECR[ECR]
-    end
-    D -- member join, gateway --> BOT
-    BOT --> DB
-    B --> CF
-    CF -- "/*" --> S3
-    CF -- "/api/*, VPC origin" --> ALB --> API
-    API --> DB
-    API -- "OAuth2, permission checks, kick/ban/timeout" --> D
-    SM -.-> BOT & API
-    ECR -.-> BOT & API
-```
+![AWS architecture](images/architecture.png)
+
+The diagram shows `task_network = "nat"`. The default, `public`, runs the tasks in public subnets
+with no NAT gateway.
 
 ## Flow of a join
 
@@ -62,9 +40,9 @@ It is a hint for a human moderator; nothing is actioned automatically.
   and a higher role than the target. The owner, yourself and the bot cannot be targeted. This
   matters because Discord only sees the bot's token.
 - **CSRF:** state-changing requests need a custom header and a matching Origin.
-- **Network:** the load balancer is internal and reachable only through CloudFront. Tasks have
-  public IPs for outbound traffic, but their security groups accept nothing from the internet.
-  CloudFront to the load balancer is HTTP over AWS's private network.
+- **Network:** the load balancer is internal and reachable only through CloudFront. With the NAT
+  option the tasks have no public IPs. In the `public` options they do, and security groups accept
+  nothing from the internet. CloudFront to the load balancer is HTTP over AWS's private network.
 - **Secrets:** kept in Secrets Manager and never written to Terraform state.
 - **IAM:** separate task roles for bot and API. GitHub uses OIDC with a role limited to deploying.
 
@@ -86,10 +64,11 @@ The events table holds personal data about Discord users. Keep retention short.
 
 ## Approximate monthly cost
 
-| Item | USD |
-| --- | --- |
-| 2 Fargate tasks (0.25 vCPU, 0.5 GB) | 18 |
-| Application Load Balancer | 17 or more |
-| 2 public IPv4 addresses | 7 |
-| Secrets Manager, ECR, logs, DynamoDB, S3, CloudFront at low traffic | 1-5 |
-| **Total** | **about 45** |
+| Item | With NAT (USD) | Public (USD) |
+| --- | --- | --- |
+| 2 Fargate tasks (0.25 vCPU, 0.5 GB) | 18 | 18 |
+| Application Load Balancer | 17 or more | 17 or more |
+| NAT gateway and its IP address | 37 plus data | 0 |
+| Task public IPv4 addresses | 0 | 7 |
+| Secrets Manager, ECR, logs, DynamoDB, S3, CloudFront at low traffic | 1-5 | 1-5 |
+| **Total** | **about 75** | **about 45** |
