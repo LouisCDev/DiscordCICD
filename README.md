@@ -23,6 +23,11 @@ arriving at once. Discord shows a moderator a join message, but not those signal
 - **Lets moderators kick, ban or time out** from the panel. Nothing is actioned automatically.
 - **Signs in with Discord**, and only shows servers you have permission to manage.
 
+## Status
+
+Previously deployed to AWS and verified; the infrastructure is currently shut down to avoid cost.
+The [simulation](https://louiscdev.github.io/DiscordCICD/demo/) runs in the browser with invented data.
+
 ## Architecture
 
 ![AWS architecture](docs/images/architecture.png)

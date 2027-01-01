@@ -67,13 +67,16 @@ def me(session: dict = Depends(current_session)):
 @router.get("/guilds")
 async def guilds(request: Request, session: dict = Depends(current_session)):
     records = await asyncio.to_thread(request.app.state.store.list_guilds)
-    result = []
+    result, failure = [], None
     for record in records:
         if record["guild_id"] not in session["guilds"]:
             continue
         try:
             guild, member = await authorize(request, record["guild_id"], session["sub"])
-        except (HTTPException, DiscordError):
+        except HTTPException:
+            continue
+        except DiscordError as error:
+            failure = error
             continue
         result.append(
             {
@@ -83,6 +86,8 @@ async def guilds(request: Request, session: dict = Depends(current_session)):
                 "actions": allowed_actions(guild, member),
             }
         )
+    if failure and not result:
+        raise failure  # an outage must not look like "you have no servers"
     return sorted(result, key=lambda g: g["name"].lower())
 
 

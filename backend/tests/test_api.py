@@ -1,14 +1,16 @@
 """API tests with a mocked DynamoDB (moto) and a fake Discord."""
 
+import asyncio
 from urllib.parse import parse_qs, urlparse
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from moto import mock_aws
 
 from app.api import permissions as perms
 from app.api.auth import SESSION_COOKIE, create_session
-from app.api.discord_api import DiscordError
+from app.api.discord_api import DiscordAPI, DiscordError
 from app.api.main import create_app
 from app.config import ApiSettings, StoreSettings
 from app.create_tables import create_tables
@@ -150,6 +152,27 @@ def test_login_flow_checks_state_and_filters_servers(env):
     assert done.headers["location"] == "https://panel.test/"
     assert client.get("/api/me").json()["id"] == MOD
     assert len(client.get("/api/guilds").json()) == 1
+
+
+def test_discord_outage_is_not_shown_as_no_servers(env):
+    client, _, discord, settings = env
+    sign_in(client, settings, MOD)
+
+    async def broken(*_args, **_kwargs):
+        raise DiscordError(503, "Discord is unreachable")
+
+    discord.guild = broken
+    assert client.get("/api/guilds").status_code == 502
+
+
+def test_network_failure_becomes_a_discord_error():
+    def fail(request):
+        raise httpx.ConnectTimeout("timed out", request=request)
+
+    http = httpx.AsyncClient(base_url="https://discord.test", transport=httpx.MockTransport(fail))
+    with pytest.raises(DiscordError) as caught:
+        asyncio.run(DiscordAPI("bot", http).guild(GUILD))
+    assert caught.value.status == 503
 
 
 def test_stream_delivers_new_join(env, monkeypatch):
