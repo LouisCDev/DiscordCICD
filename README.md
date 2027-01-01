@@ -33,7 +33,7 @@ arriving at once. Discord shows a moderator a join message, but not those signal
 | Backend | Python: FastAPI and discord.py, one container image |
 | Compute | ECS Fargate (separate `api` and `bot` services), images in ECR |
 | Data | DynamoDB with automatic expiry |
-| Network | VPC, internal ALB behind a CloudFront VPC origin, NAT gateway |
+| Network | VPC, internal ALB behind a CloudFront VPC origin; tasks accept no inbound internet traffic |
 | Infrastructure | Terraform with remote state in S3 |
 | CI/CD | GitHub Actions, signing in to AWS with OIDC |
 | Security and operations | IAM, Secrets Manager, CloudWatch, SNS |
@@ -42,8 +42,10 @@ arriving at once. Discord shows a moderator a join message, but not those signal
 
 - **No stored AWS keys.** GitHub Actions receives short-lived credentials through OIDC, limited to
   one repository and environment.
-- **Nothing exposed that does not need to be.** The load balancer is internal, the tasks have no
-  public IPs, and secrets never enter Terraform state.
+- **Nothing exposed that does not need to be.** The load balancer is internal, security groups let
+  nothing in from the internet, and secrets never enter Terraform state.
+- **Network cost is a choice.** By default the tasks run in public subnets with public IPs for
+  outbound access. `task_network = "nat"` moves them to private subnets behind a NAT gateway.
 - **Moderation cannot be used to escalate.** Discord only sees the bot's token, so the API itself
   re-checks the moderator's permissions and role rank before every action.
 - **Separate bot and API.** They share only the database, so either can be redeployed alone.
@@ -60,7 +62,8 @@ arriving at once. Discord shows a moderator a join message, but not those signal
 
 ## Trade-offs and next steps
 
-- One bot task and one NAT gateway keep the cost near $75 a month, but neither is highly available.
+- The estimated cost is about $45 a month by default, or $75 with the NAT gateway. The single bot
+  task is not highly available in either case.
 - Joins that happen while the bot restarts are not recorded.
 - Possible additions: a custom domain, a NAT gateway per zone, alerts into a Discord channel and
   tunable risk rules per server.
