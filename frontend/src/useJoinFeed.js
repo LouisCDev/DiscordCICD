@@ -30,6 +30,8 @@ export function useJoinFeed(guildId, onJoin) {
     setStatus('connecting')
 
     const load = () => api(`/guilds/${guildId}/events`)
+    // An expired session would otherwise reconnect forever: send the user back to sign in
+    const signedOut = () => api('/me').then(() => false, (e) => e.status === 401)
 
     const connect = () => {
       source = new EventSource(`/api/guilds/${guildId}/stream`)
@@ -42,7 +44,13 @@ export function useJoinFeed(guildId, onJoin) {
       source.onerror = () => {
         setStatus('reconnecting')
         // The browser gives up on HTTP errors, so retry ourselves
-        if (source.readyState === EventSource.CLOSED) retry = setTimeout(connect, 5000)
+        if (source.readyState === EventSource.CLOSED) {
+          signedOut().then((out) => {
+            if (cancelled) return
+            if (out) window.location.assign('/')
+            else retry = setTimeout(connect, 5000)
+          })
+        }
       }
     }
 
@@ -58,7 +66,11 @@ export function useJoinFeed(guildId, onJoin) {
     const refresh = setInterval(() => {
       load()
         .then((latest) => !cancelled && add(latest))
-        .catch((e) => !cancelled && setError(e.message))
+        .catch((e) => {
+          if (cancelled) return
+          if (e.status === 401) window.location.assign('/')
+          else setError(e.message)
+        })
     }, REFRESH_MS)
 
     return () => {

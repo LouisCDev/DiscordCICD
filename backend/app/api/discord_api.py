@@ -25,12 +25,12 @@ class DiscordAPI:
         self._cache: dict[str, tuple[float, dict | None]] = {}
 
     async def _request(self, method: str, path: str, **kwargs) -> httpx.Response:
-        response = await self.http.request(method, path, **kwargs)
+        response = await self._send(method, path, **kwargs)
         if response.status_code == 429:
             wait = float(response.json().get("retry_after", 1))
             if wait <= 5:
                 await asyncio.sleep(wait)
-                response = await self.http.request(method, path, **kwargs)
+                response = await self._send(method, path, **kwargs)
         if response.is_error:
             try:
                 message = response.json().get("message", "Discord request failed")
@@ -38,6 +38,12 @@ class DiscordAPI:
                 message = "Discord request failed"
             raise DiscordError(response.status_code, message)
         return response
+
+    async def _send(self, method: str, path: str, **kwargs) -> httpx.Response:
+        try:
+            return await self.http.request(method, path, **kwargs)
+        except httpx.HTTPError as error:  # timeouts, DNS and connection failures
+            raise DiscordError(503, f"Discord is unreachable ({type(error).__name__})") from error
 
     async def _cached_get(self, path: str, fresh: bool) -> dict | None:
         now = time.monotonic()
