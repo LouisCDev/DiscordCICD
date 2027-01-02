@@ -89,3 +89,32 @@ dialog label { display: grid; gap: 4px; margin: 12px 0; font-size: 0.9rem; }
 }
 .toast.medium { border-left-color: var(--medium); }
 .toast.high { border-left-color: var(--high); }
+
+/* Motion: new joins slide in at the top of the feed, buttons press in. Off for reduced motion. */
+.card {
+  animation: card-in 0.3s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+}
+button {
+  transition: transform 0.14s cubic-bezier(0.2, 0.7, 0.2, 1), filter 0.15s;
+}
+button:active:not(:disabled) {
+  transform: scale(0.95);
+  transition-duration: 0.06s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    animation: none;
+  }
+  button {
+    transition: none;
+  }
+  button:active:not(:disabled) {
+    transform: none;
+  }
+}

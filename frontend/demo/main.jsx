@@ -8,7 +8,8 @@ createRoot(document.getElementById('demo-bar')).render(
   <div className="demo-bar">
     <span>
       <strong>Simulation.</strong> All names and data are invented. Nothing connects to Discord or
-      AWS.
+      AWS, and nothing you type leaves your browser.{' '}
+      <a href="https://louisl.dev/privacy">Privacy</a> · <a href="https://louisl.dev/terms">Terms</a>
     </span>
     <button className="primary" onClick={simulateJoin}>
       Simulate a join

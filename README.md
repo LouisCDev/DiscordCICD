@@ -83,4 +83,3 @@ infra/      Terraform
 docs/       Architecture, setup guide, diagram and simulation
 ```
 
-*Tools: Claude Code was used as an AI coding assistant.*
